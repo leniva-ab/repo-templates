@@ -1,0 +1,58 @@
+# Renders templates into one empty repository and pushes the first commit.
+# Waits for broker and Enterprise: org-config is private, so the org-admin seed rule cannot match until then.
+name: seed
+
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: Name of the empty repository to seed, without the owner.
+        type: string
+        required: true
+      templates:
+        description: Comma-separated template names, for example base,go.
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    environment: org-config
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: leniva-ab/repo-templates
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - id: admin
+        uses: leniva-ab/identity-broker/action@a888dbfd05d661dca4717e9e3342e2a1d11ba072 # v0.1.0-alpha.1
+        with:
+          role: org-admin
+          repositories: ${{ inputs.repository }}
+          permissions: '{"contents":"write","workflows":"write"}'
+      - name: Render
+        env:
+          REPOSITORY: ${{ inputs.repository }}
+          TEMPLATES: ${{ inputs.templates }}
+        run: go run ./cmd/seed render -templates "$TEMPLATES" -owner leniva-ab -repo "$REPOSITORY" -out "$RUNNER_TEMP/seed"
+      - name: Commit and push
+        env:
+          REPOSITORY: ${{ inputs.repository }}
+          TOKEN: ${{ steps.admin.outputs.token }}
+        working-directory: ${{ runner.temp }}/seed
+        run: |
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$header"
+          git init -b main
+          git add --all
+          git -c user.name='leniva-ab-org-admin[bot]' -c user.email='leniva-ab-org-admin[bot]@users.noreply.github.com' \
+            commit -s -m 'chore: seed from repo-templates'
+          git -c "http.extraheader=$header" push "https://github.com/leniva-ab/${REPOSITORY}.git" main

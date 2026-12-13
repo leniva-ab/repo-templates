@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  pr-policy:
+    permissions:
+      id-token: write
+      pull-requests: read
+      contents: read
+    uses: leniva-ab/shared-workflows/.github/workflows/pr-policy.yml@main
+  workflow-lint:
+    permissions:
+      contents: read
+    uses: leniva-ab/shared-workflows/.github/workflows/workflow-lint.yml@main
