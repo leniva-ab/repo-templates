@@ -1,6 +1,8 @@
 name: ci
 
 on:
+  push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
@@ -8,6 +10,7 @@ permissions: {}
 
 jobs:
   pr-policy:
+    if: github.event_name == 'pull_request'
     permissions:
       id-token: write
       pull-requests: read

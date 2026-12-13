@@ -162,10 +162,25 @@ func readRequires(fsys fs.FS, name string) ([]string, error) {
 
 func collect(fsys fs.FS, name string, data Data) ([]file, error) {
 	root := path.Join(templatesDir, name)
+	top, err := fs.ReadDir(fsys, templatesDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range top {
+		if e.Name() == name && e.Type()&fs.ModeSymlink != 0 {
+			return nil, fmt.Errorf("template %q: symlinks are not allowed", name)
+		}
+	}
 	var files []file
-	err := fs.WalkDir(fsys, root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	err = fs.WalkDir(fsys, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
 			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("template %q: symlink %s is not allowed", name, p)
+		}
+		if d.IsDir() {
+			return nil
 		}
 		rel := strings.TrimPrefix(p, root+"/")
 		if rel == manifestName {

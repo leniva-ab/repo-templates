@@ -218,3 +218,61 @@ func TestRealCodeOwners(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderRefusesSymlinks(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "templates", "evil")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "template.yaml"), []byte("requires: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/hosts", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	err := Render(os.DirFS(root), []string{"evil"}, data, out)
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("err = %v, want a symlink error", err)
+	}
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Fatal("output directory created despite symlink")
+	}
+}
+
+func TestRealBaseCIWorkflow(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	if err := Render(os.DirFS(filepath.Join("..", "..")), []string{"base"}, data, out); err != nil {
+		t.Fatal(err)
+	}
+	ci := readTree(t, out)[".github/workflows/ci.yml"]
+	for _, want := range []string{
+		"push:\n    branches: [main]",
+		"types: [opened, synchronize, reopened, edited]",
+		"if: github.event_name == 'pull_request'",
+		"id-token: write",
+		"pr-policy.yml@main",
+		"workflow-lint.yml@main",
+	} {
+		if !strings.Contains(ci, want) {
+			t.Errorf("base ci.yml lacks %q", want)
+		}
+	}
+}
+
+func TestRealLanguageTemplatesShipLockfiles(t *testing.T) {
+	for _, l := range []string{"go", "python", "typescript"} {
+		out := filepath.Join(t.TempDir(), "out")
+		if err := Render(os.DirFS(filepath.Join("..", "..")), []string{l}, data, out); err != nil {
+			t.Fatal(err)
+		}
+		tree := readTree(t, out)
+		if _, ok := tree["mise.lock"]; !ok {
+			t.Errorf("%s: mise.lock missing", l)
+		}
+		if strings.Contains(tree["mise.toml"], "actionlint") {
+			t.Errorf("%s: mise.toml still pins actionlint", l)
+		}
+	}
+}
