@@ -20,3 +20,26 @@ jobs:
     permissions:
       contents: read
     uses: leniva-ab/shared-workflows/.github/workflows/workflow-lint.yml@main
+  # A new repository has no contract tests yet, so it publishes an empty list for report.yml.
+  # Replace this job's file with the real contract-results.json once the repository has tests.
+  contract-results:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo '[]' > contract-results.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: contract-results
+          path: contract-results.json
+          if-no-files-found: error
+  # Runs on pushes to main only, because the reporter token needs a protected ref, and only once
+  # the broker is live (the IBROKER_URL variable is set).
+  report:
+    if: ${{ always() && vars.IBROKER_URL != '' && github.event_name == 'push' }}
+    needs: [workflow-lint, contract-results]
+    permissions:
+      id-token: write
+      actions: read
+    uses: leniva-ab/shared-workflows/.github/workflows/report.yml@main
+    with:
+      conclusion: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'skipped') && 'skipped' || 'success' }}

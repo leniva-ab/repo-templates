@@ -254,6 +254,9 @@ func TestRealBaseCIWorkflow(t *testing.T) {
 		"id-token: write",
 		"pr-policy.yml@main",
 		"workflow-lint.yml@main",
+		"report.yml@main",
+		"vars.IBROKER_URL != ''",
+		"conclusion: ${{ contains(needs.*.result, 'failure')",
 	} {
 		if !strings.Contains(ci, want) {
 			t.Errorf("base ci.yml lacks %q", want)
